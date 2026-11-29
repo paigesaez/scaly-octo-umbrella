@@ -54,16 +54,26 @@
       display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     #buttons button { min-height: 52px; font-size: 16px; }
     #btnFav { grid-column: 1 / -1; }
-    #mark { left: 3vw; top: calc(env(safe-area-inset-top, 0px) + 3vw); width: 40px; height: 40px; padding: 6px; }
+    /* The mark sits in the black area under the buttons, off the picture. */
+    #mark { left: 50%; top: auto; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+      width: 72px; height: 72px; padding: 0; background: none; opacity: 1; }
     body:not(.show) { cursor: auto; }
   }
-  /* A phone on its side: keep the buttons clear of the notch and the home bar. */
+  /* A phone on its side: the picture gives up a strip on the right, and the mark and the
+     buttons live in that strip, always shown, off the picture. */
   @media (orientation: landscape) and (max-height: 500px) {
-    #buttons { right: calc(14px + env(safe-area-inset-right, 0px)); gap: 8px; padding: 10px; }
-    #buttons button { min-height: 44px; }
-    #hud { padding: 32px calc(20px + env(safe-area-inset-right, 0px)) 14px calc(20px + env(safe-area-inset-left, 0px)); }
+    #stage { right: calc(136px + env(safe-area-inset-right, 0px)); }
+    #hud, body:not(.show) #hud { opacity: 1; background: none; pointer-events: none; }
+    #info { opacity: 0; transition: opacity .45s ease; text-shadow: 0 1px 6px #000; }
+    body.show #info { opacity: 1; }
+    #hud { right: calc(136px + env(safe-area-inset-right, 0px)); padding: 0 16px 12px calc(16px + env(safe-area-inset-left, 0px)); }
     #title { font-size: 20px; }
-    #mark { left: calc(4vw + env(safe-area-inset-left, 0px)); top: 8vh; }
+    #buttons { pointer-events: auto; right: calc(10px + env(safe-area-inset-right, 0px)); width: 116px; box-sizing: border-box;
+      top: 62px; bottom: 6px; transform: none; justify-content: center; gap: 6px; padding: 0; background: none; border-radius: 0; }
+    #buttons button { min-height: 44px; padding: 6px 8px; }
+    #mark { left: auto; right: calc(42px + env(safe-area-inset-right, 0px)); top: 6px; width: 52px; height: 52px;
+      padding: 0; background: none; opacity: 1; }
+    body:not(.show) { cursor: auto; }
   }
   #note { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
     text-align: center; padding: 32px; font-size: 20px; line-height: 1.5; background: rgba(0,0,0,.6); }
@@ -276,8 +286,8 @@ document.addEventListener("mousemove", showHud);
 document.addEventListener("touchstart", showHud, { passive: true });   // a tap brings the buttons up on a phone
 // The tap that brings the buttons up should not also press one of them.
 document.getElementById("buttons").addEventListener("click", e => {
-  const upright = matchMedia("(orientation: portrait) and (max-width: 700px)").matches;
-  if (!upright && Date.now() - shownAt < 400) { e.stopPropagation(); e.preventDefault(); }
+  const phone = matchMedia("(orientation: portrait) and (max-width: 700px), (orientation: landscape) and (max-height: 500px)").matches;
+  if (!phone && Date.now() - shownAt < 400) { e.stopPropagation(); e.preventDefault(); }
 }, true);
 // Phones that cannot go full screen from a page (iPhone) do not get the button.
 if (!document.documentElement.requestFullscreen) document.getElementById("btnFull").style.display = "none";
