@@ -22,6 +22,7 @@
   button { font: inherit; font-size: 14px; color: #f4f1ea; background: rgba(255,255,255,.14);
     border: 1px solid rgba(255,255,255,.28); border-radius: 999px; padding: 9px 16px; cursor: pointer; }
   button:hover { background: rgba(255,255,255,.26); }
+  button[aria-pressed="true"] { background: rgba(255,120,150,.38); border-color: rgba(255,170,190,.7); }
   button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   #note { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
     text-align: center; padding: 32px; font-size: 20px; line-height: 1.5; background: rgba(0,0,0,.6); }
@@ -38,6 +39,7 @@
     <div id="meta"></div>
   </div>
   <div id="buttons">
+    <button id="btnFav" type="button" title="Favorite (L)" aria-pressed="false">♡ Favorite</button>
     <button id="btnSkip" type="button" title="Next (N)">Next</button>
     <button id="btnSound" type="button" title="Sound (M)">Sound on</button>
     <button id="btnFull" type="button" title="Full screen (F)">Full screen</button>
@@ -57,6 +59,11 @@
     repeatDays        a finished or short video waits this long before returning
     resumeAfterHours  a long unfinished video, or a live cam, may return after this
     startMuted        start with sound off
+    favoriteRepeatDays  a favorite may return after this many days (shorter than repeatDays)
+    favoriteWeight      how many times likelier a favorite is to be picked than another feed
+  The heart button (or the L key) marks the current feed as a favorite. Favorites are
+  remembered in this browser. A feed can also be marked "favorite": true in schedule.json.
+  Add ?play=<id> to the address to start on a particular feed.
 */
 const LS_KEY = "solaris-tv-state-v1";
 let cfg = null, player = null, current = null;
@@ -66,6 +73,10 @@ let state = { items: {} };
 
 try { state = JSON.parse(localStorage.getItem(LS_KEY)) || { items: {} }; } catch (e) { state = { items: {} }; }
 if (!state.items) state.items = {};
+if (!state.favorites) state.favorites = {};
+const startId = new URLSearchParams(location.search).get("play");
+// A choice made with the heart button wins over the "favorite" flag in schedule.json.
+function isFav(i) { return (i.id in state.favorites) ? !!state.favorites[i.id] : !!i.favorite; }
 function saveState() { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {} }
 
 function rec(id) { return state.items[id] || (state.items[id] = {}); }
@@ -80,10 +91,17 @@ function pick(excludeId) {
   const waitMs = i => {
     const r = state.items[i.id] || {};
     const quick = i.live || r.pos > 0;               // live cams and unfinished long videos
-    return (quick ? s.resumeAfterHours * 3600000 : s.repeatDays * 86400000);
+    const base = quick ? s.resumeAfterHours * 3600000 : s.repeatDays * 86400000;
+    const favDays = Number(s.favoriteRepeatDays);
+    return (isFav(i) && favDays >= 0) ? Math.min(base, favDays * 86400000) : base;
   };
+  const weight = i => isFav(i) ? Math.max(1, Number(s.favoriteWeight) || 1) : 1;
   const fresh = items.filter(i => now - last(i) >= waitMs(i));
-  if (fresh.length) return fresh[Math.floor(Math.random() * fresh.length)];   // the random walk
+  if (fresh.length) {                                // the random walk, favorites weighted up
+    let roll = Math.random() * fresh.reduce((n, i) => n + weight(i), 0);
+    for (const i of fresh) { roll -= weight(i); if (roll < 0) return i; }
+    return fresh[fresh.length - 1];
+  }
   const oldest = Math.min(...items.map(last));       // nothing fresh: take the least recently played
   const ties = items.filter(i => last(i) === oldest);
   return ties[Math.floor(Math.random() * ties.length)];
@@ -101,7 +119,9 @@ function rememberPosition(finished) {
 function playNext(reason) {
   if (!cfg || !player) return;
   if (reason !== "start") rememberPosition(reason === "ended");
-  const item = pick(current && current.id);
+  let item = null;
+  if (reason === "start" && startId) item = cfg.feeds.find(i => i.id === startId && !i.disabled) || null;
+  if (!item) item = pick(current && current.id);
   if (!item) {
     note("Nothing can play right now. Trying again in a minute.");
     setTimeout(() => { failed.clear(); playNext("retry"); }, 60000);
@@ -128,6 +148,10 @@ function renderHud() {
   const at = t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   document.getElementById("meta").textContent = current.channel + " · switches around " + at;
   document.getElementById("btnSound").textContent = muted ? "Sound on" : "Sound off";
+  const fav = isFav(current);
+  const b = document.getElementById("btnFav");
+  b.textContent = fav ? "\u2665 Favorite" : "\u2661 Favorite";
+  b.setAttribute("aria-pressed", fav ? "true" : "false");
   document.title = current.title + " · Solaris tv";
 }
 function note(text) {
@@ -148,6 +172,11 @@ function toggleSound() {
   if (muted) player.mute(); else { player.unMute(); player.setVolume(100); }
   renderHud();
 }
+function toggleFav() {
+  if (!current) return;
+  state.favorites[current.id] = !isFav(current);
+  saveState(); renderHud();
+}
 function toggleFull() {
   if (document.fullscreenElement) document.exitFullscreen();
   else document.documentElement.requestFullscreen().catch(() => {});
@@ -158,11 +187,13 @@ document.addEventListener("keydown", e => {
   const k = e.key.toLowerCase();
   if (k === "n" || k === "arrowright") playNext("skip");
   else if (k === "m") toggleSound();
+  else if (k === "l") toggleFav();
   else if (k === "f") toggleFull();
 });
 document.addEventListener("click", () => { if (player && player.playVideo) player.playVideo(); });
 document.getElementById("btnSkip").addEventListener("click", e => { e.stopPropagation(); playNext("skip"); });
 document.getElementById("btnSound").addEventListener("click", e => { e.stopPropagation(); toggleSound(); });
+document.getElementById("btnFav").addEventListener("click", e => { e.stopPropagation(); toggleFav(); });
 document.getElementById("btnFull").addEventListener("click", e => { e.stopPropagation(); toggleFull(); });
 
 // Housekeeping: switch on time, save the position, pick up schedule edits.

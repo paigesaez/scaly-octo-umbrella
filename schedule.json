@@ -15,6 +15,8 @@
     "maxMinutes": 60,
     "repeatDays": 7,
     "resumeAfterHours": 20,
+    "favoriteRepeatDays": 2,
+    "favoriteWeight": 3,
     "startMuted": true
   },
   "feeds": [
