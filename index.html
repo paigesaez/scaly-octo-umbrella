@@ -28,6 +28,8 @@
   button[aria-pressed="true"] { background: rgba(255,120,150,.38); border-color: rgba(255,170,190,.7); }
   button:disabled { opacity: .35; cursor: default; }
   button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  /* The Scaly Octo Umbrella mark: small and faint in the top left, always on. */
+  #mark { position: fixed; left: 22px; top: 18px; width: 64px; height: 64px; opacity: .5; pointer-events: none; }
   #note { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
     text-align: center; padding: 32px; font-size: 20px; line-height: 1.5; background: rgba(0,0,0,.6); }
   #note.on { display: flex; }
@@ -50,6 +52,21 @@
     <button id="btnFull" type="button" title="Full screen (F)">Full screen</button>
   </div>
 </div>
+
+<svg viewBox="0 0 240 240" role="img" aria-label="Scaly Octo Umbrella mark: a smiling orange octopus with blue eyes, shaped like an umbrella" id="mark">
+<path d="M52 40 q5 8 0 12 q-5 -4 0 -12 Z M196 34 q5 8 0 12 q-5 -4 0 -12 Z M222 74 q4 7 0 10 q-4 -3 0 -10 Z" style="fill: #8CC8FF"></path>
+<path d="M45 114 q-7 14 0 26 q7 10 -3 14 M70 114 q-7 14 0 26 q7 10 -3 22 M95 114 q-7 14 0 26 q7 10 -3 16 M145 114 q-7 14 0 26 q7 10 -3 16 M170 114 q-7 14 0 26 q7 10 -3 22 M195 114 q-7 14 0 26 q7 10 -3 14" style="fill: none; stroke: #FF8A3D; stroke-width: 10px; stroke-linecap: round; stroke-linejoin: round"></path>
+<path d="M206 112 q18 -4 16 -24 q-1 -8 -8 -8" style="fill: none; stroke: #FF8A3D; stroke-width: 10px; stroke-linecap: round"></path>
+<path d="M120 112 V192 a15 15 0 0 1 -30 0" style="fill: none; stroke: #FF8A3D; stroke-width: 12px; stroke-linecap: round"></path>
+<path d="M30 120 A90 90 0 0 1 210 120 Q195 104 180 120 Q165 104 150 120 Q135 104 120 120 Q105 104 90 120 Q75 104 60 120 Q45 104 30 120 Z" style="fill: #FF8A3D"></path>
+<path d="M94 48 q8 9 16 0 M112 48 q8 9 16 0 M130 48 q8 9 16 0 M85 62 q8 9 16 0 M103 62 q8 9 16 0 M121 62 q8 9 16 0 M139 62 q8 9 16 0 M58 76 q8 9 16 0 M76 76 q8 9 16 0 M94 76 q8 9 16 0 M112 76 q8 9 16 0 M130 76 q8 9 16 0 M148 76 q8 9 16 0 M166 76 q8 9 16 0" style="fill: none; stroke: rgba(120,40,0,.38); stroke-width: 3px; stroke-linecap: round"></path>
+<circle cx="96" cy="90" r="10" style="fill: #ffffff"></circle><circle cx="144" cy="90" r="10" style="fill: #ffffff"></circle>
+<circle cx="97" cy="91" r="6.5" style="fill: #2F8FE8"></circle><circle cx="145" cy="91" r="6.5" style="fill: #2F8FE8"></circle>
+<circle cx="97" cy="91" r="3" style="fill: #0E1430"></circle><circle cx="145" cy="91" r="3" style="fill: #0E1430"></circle>
+<circle cx="99.5" cy="88.5" r="1.8" style="fill: #ffffff"></circle><circle cx="147.5" cy="88.5" r="1.8" style="fill: #ffffff"></circle>
+<path d="M112 102 q8 6 16 0" style="fill: none; stroke: #0E1430; stroke-width: 3px; stroke-linecap: round"></path>
+<circle cx="80" cy="101" r="6" style="fill: #FF8FA3; opacity: .75"></circle><circle cx="160" cy="101" r="6" style="fill: #FF8FA3; opacity: .75"></circle>
+</svg>
 
 <div id="note"></div>
 
