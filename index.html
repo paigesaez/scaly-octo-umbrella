@@ -39,24 +39,24 @@
   #mark { position: fixed; left: 10.5vw; top: 18.5vh; width: clamp(64px, 9vw, 170px); height: clamp(64px, 9vw, 170px); opacity: .9; pointer-events: none;
     /* A black circle at half strength behind the art, a little larger than it. */
     padding: 1.1vw; border-radius: 50%; background: rgba(0,0,0,.5); }
-  /* A phone held upright: the picture sits at the top at its own shape, and the title and
-     buttons stay on screen below it, large enough for thumbs. */
+  /* A phone held upright: the picture sits in the middle at its own shape. The mark goes in the
+     black area above it, and the title and one compact row of buttons go in the black area below. */
   @media (orientation: portrait) and (max-width: 700px) {
     html, body { height: 100dvh; }
-    #stage { inset: auto; left: 0; right: 0; top: env(safe-area-inset-top, 0px); height: 56.25vw; }
+    #stage { inset: auto; left: 0; right: 0; top: calc(50dvh - 28.125vw); height: 56.25vw; }
     #hud, body:not(.show) #hud { opacity: 1; pointer-events: auto; }
-    #hud { top: calc(env(safe-area-inset-top, 0px) + 56.25vw); bottom: 0; background: none; overflow-y: auto;
-      flex-direction: column; align-items: stretch; gap: 22px;
-      padding: 22px 20px calc(22px + env(safe-area-inset-bottom, 0px)); }
+    #hud { top: calc(50dvh + 28.125vw); bottom: 0; background: none; overflow-y: auto;
+      flex-direction: column; align-items: stretch; gap: 14px;
+      padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
     #info { flex: none; }
-    #title { white-space: normal; font-size: 24px; }
+    #block { font-size: 11px; }
+    #title { white-space: normal; font-size: 20px; }
+    #meta { font-size: 13px; }
     #buttons { position: static; transform: none; padding: 0; background: none; border-radius: 0;
-      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-    #buttons button { min-height: 52px; font-size: 16px; }
-    #btnFav { grid-column: 1 / -1; }
-    /* The mark sits in the black area under the buttons, off the picture. */
-    #mark { left: 50%; top: auto; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
-      width: 72px; height: 72px; padding: 0; background: none; opacity: 1; }
+      flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
+    #buttons button { padding: 9px 13px; }
+    #mark { left: 50%; top: calc((50dvh - 28.125vw) / 2 + env(safe-area-inset-top, 0px) / 2); transform: translate(-50%, -50%);
+      width: 84px; height: 84px; padding: 0; background: none; opacity: 1; }
     body:not(.show) { cursor: auto; }
   }
   /* A phone on its side: the picture gives up a strip on the right, and the mark and the
