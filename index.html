@@ -29,7 +29,8 @@
   button:disabled { opacity: .35; cursor: default; }
   button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   /* The Scaly Octo Umbrella mark: in the top left, always on. */
-  #mark { position: fixed; left: 10.5vw; top: 18.5vh; width: clamp(110px, 9vw, 170px); height: clamp(110px, 9vw, 170px); opacity: .9; pointer-events: none; }
+  #mark { position: fixed; left: 10.5vw; top: 18.5vh; width: clamp(110px, 9vw, 170px); height: clamp(110px, 9vw, 170px); opacity: .9; pointer-events: none;
+    padding: 1.1vw; border-radius: 2.2vw; background: rgba(14,20,48,.5); }   /* tinted scrim, a little larger than the art */
   #note { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
     text-align: center; padding: 32px; font-size: 20px; line-height: 1.5; background: rgba(0,0,0,.6); }
   #note.on { display: flex; }
