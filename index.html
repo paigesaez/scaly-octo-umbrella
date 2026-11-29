@@ -65,7 +65,7 @@
   @media (orientation: landscape) and (max-height: 500px) {
     body { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --strip: 100px;
       --vidw: min(100vw - var(--strip) - var(--sl) - var(--sr), 100dvh * 16 / 9);
-      --pad: calc((100vw - var(--sl) - var(--sr) - var(--strip) - var(--vidw)) / 2); }
+      --pad: 0px; }   /* everything packs to the right; spare black goes to the far left */
     #stage { left: auto; right: calc(var(--sr) + var(--pad) + var(--strip)); width: var(--vidw); }
     #hud, body:not(.show) #hud { opacity: 1; background: none; pointer-events: none; }
     #info { opacity: 0; transition: opacity .45s ease; text-shadow: 0 1px 6px #000; }
@@ -79,6 +79,9 @@
       padding: 0; background: none; opacity: 1; }
     body:not(.show) { cursor: auto; }
   }
+  #debug { position: fixed; left: 8px; top: 8px; z-index: 9; font: 12px/1.4 ui-monospace, monospace; color: #0f0;
+    background: rgba(0,0,0,.8); padding: 6px 8px; border-radius: 6px; display: none; white-space: pre; }
+  #probe { position: fixed; visibility: hidden; pointer-events: none; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
   #note { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
     text-align: center; padding: 32px; font-size: 20px; line-height: 1.5; background: rgba(0,0,0,.6); }
   #note.on { display: flex; }
@@ -118,6 +121,7 @@
 </svg>
 
 <div id="note"></div>
+<div id="debug"></div><div id="probe"></div>
 
 <script>
 /*
@@ -310,6 +314,22 @@ document.getElementById("btnSkip").addEventListener("click", e => { e.stopPropag
 document.getElementById("btnSound").addEventListener("click", e => { e.stopPropagation(); toggleSound(); });
 document.getElementById("btnFav").addEventListener("click", e => { e.stopPropagation(); toggleFav(); });
 document.getElementById("btnFull").addEventListener("click", e => { e.stopPropagation(); toggleFull(); });
+
+// Add ?debug to the address to show what this screen reports, for sorting out layout on a phone.
+const BUILD = "b18";
+if (params.has("debug")) {
+  const box = document.getElementById("debug"); box.style.display = "block";
+  const tell = () => {
+    const c = getComputedStyle(document.getElementById("probe"));
+    const r = id => { const b = document.getElementById(id).getBoundingClientRect(); return Math.round(b.left) + "," + Math.round(b.top) + " " + Math.round(b.width) + "x" + Math.round(b.height); };
+    box.textContent = BUILD + "  screen " + innerWidth + "x" + innerHeight +
+      "\nsafe edges  left " + c.paddingLeft + "  right " + c.paddingRight + "  top " + c.paddingTop + "  bottom " + c.paddingBottom +
+      "\nsideways rule " + matchMedia("(orientation: landscape) and (max-height: 500px)").matches +
+      "  upright rule " + matchMedia("(orientation: portrait) and (max-width: 700px)").matches +
+      "\npicture " + r("stage") + "\nbuttons " + r("buttons");
+  };
+  tell(); addEventListener("resize", tell); setInterval(tell, 2000);
+}
 
 // Housekeeping: switch on time, save the position, pick up schedule edits.
 setInterval(() => {
