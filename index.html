@@ -60,12 +60,14 @@
     body:not(.show) { cursor: auto; }
   }
   /* A phone on its side: the picture is sized to the video's own shape and sits right beside a
-     narrow strip that holds the mark and the buttons, always shown. The pair is centred, so
-     there is no spare black between the picture and the buttons. */
+     narrow strip that holds the mark and the buttons, always shown. Everything packs to the right.
+     Phones reserve a margin on both short edges for the camera notch even though the notch is on
+     one side only. When the notch is on the left, the right margin is given back to the layout. */
   @media (orientation: landscape) and (max-height: 500px) {
     body { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --strip: 100px;
       --vidw: min(100vw - var(--strip) - var(--sl) - var(--sr), 100dvh * 16 / 9);
-      --pad: 0px; }   /* everything packs to the right; spare black goes to the far left */
+      --pad: 0px; }   /* spare black goes to the far left */
+    body.notch-left { --sr: 6px; }
     #stage { left: auto; right: calc(var(--sr) + var(--pad) + var(--strip)); width: var(--vidw); }
     #hud, body:not(.show) #hud { opacity: 1; background: none; pointer-events: none; }
     #info { opacity: 0; transition: opacity .45s ease; text-shadow: 0 1px 6px #000; }
@@ -315,8 +317,22 @@ document.getElementById("btnSound").addEventListener("click", e => { e.stopPropa
 document.getElementById("btnFav").addEventListener("click", e => { e.stopPropagation(); toggleFav(); });
 document.getElementById("btnFull").addEventListener("click", e => { e.stopPropagation(); toggleFull(); });
 
+// Which short edge the camera notch is on when the phone is on its side.
+function markNotch() {
+  const t = (screen.orientation && screen.orientation.type) || "";
+  const o = window.orientation;
+  const left = t === "landscape-primary" || (!t && o === 90);
+  const right = t === "landscape-secondary" || (!t && o === -90);
+  document.body.classList.toggle("notch-left", left);
+  document.body.classList.toggle("notch-right", right);
+}
+markNotch();
+addEventListener("orientationchange", markNotch);
+addEventListener("resize", markNotch);
+if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener("change", markNotch);
+
 // Add ?debug to the address to show what this screen reports, for sorting out layout on a phone.
-const BUILD = "b18";
+const BUILD = "b19";
 if (params.has("debug")) {
   const box = document.getElementById("debug"); box.style.display = "block";
   const tell = () => {
@@ -326,6 +342,7 @@ if (params.has("debug")) {
       "\nsafe edges  left " + c.paddingLeft + "  right " + c.paddingRight + "  top " + c.paddingTop + "  bottom " + c.paddingBottom +
       "\nsideways rule " + matchMedia("(orientation: landscape) and (max-height: 500px)").matches +
       "  upright rule " + matchMedia("(orientation: portrait) and (max-width: 700px)").matches +
+      "\nturned " + ((screen.orientation && screen.orientation.type) || window.orientation) + "  " + document.body.className +
       "\npicture " + r("stage") + "\nbuttons " + r("buttons");
   };
   tell(); addEventListener("resize", tell); setInterval(tell, 2000);
