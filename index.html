@@ -64,24 +64,39 @@
   The heart button (or the L key) marks the current feed as a favorite. Favorites are
   remembered in this browser. A feed can also be marked "favorite": true in schedule.json.
   Add ?play=<id> to the address to start on a particular feed.
+  Add ?seconds=<n> to the address for a test run: each feed plays n seconds from its
+  skip point, no feed repeats until all have been shown, and nothing is recorded,
+  so the real history, saved positions and week-apart repeats stay untouched.
 */
 const LS_KEY = "solaris-tv-state-v1";
 let cfg = null, player = null, current = null;
-let segmentEndsAt = 0, muted = true, started = false;
+let segmentEndsAt = 0, muted = true, started = false, timing = true;
 const failed = new Set();
 let state = { items: {} };
 
 try { state = JSON.parse(localStorage.getItem(LS_KEY)) || { items: {} }; } catch (e) { state = { items: {} }; }
 if (!state.items) state.items = {};
 if (!state.favorites) state.favorites = {};
-const startId = new URLSearchParams(location.search).get("play");
+const params = new URLSearchParams(location.search);
+const startId = params.get("play");
+const testSeconds = Math.max(0, Number(params.get("seconds")) || 0);   // 0 means a normal run
+const seen = new Set();                                                // feeds shown in this test run
 // A choice made with the heart button wins over the "favorite" flag in schedule.json.
 function isFav(i) { return (i.id in state.favorites) ? !!state.favorites[i.id] : !!i.favorite; }
 function saveState() { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {} }
 
 function rec(id) { return state.items[id] || (state.items[id] = {}); }
 
+function pickTest(excludeId) {
+  const ok = cfg.feeds.filter(i => !i.disabled && !failed.has(i.id));
+  if (!ok.length) return null;
+  let items = ok.filter(i => !seen.has(i.id));
+  if (!items.length) { seen.clear(); items = ok.filter(i => i.id !== excludeId); if (!items.length) items = ok; }
+  return items[Math.floor(Math.random() * items.length)];
+}
+
 function pick(excludeId) {
+  if (testSeconds) return pickTest(excludeId);
   const now = Date.now();
   const s = cfg.settings;
   let items = cfg.feeds.filter(i => !i.disabled && !failed.has(i.id) && i.id !== excludeId);
@@ -108,7 +123,7 @@ function pick(excludeId) {
 }
 
 function rememberPosition(finished) {
-  if (!current || current.live || !player || !player.getCurrentTime) return;
+  if (testSeconds || !current || current.live || !player || !player.getCurrentTime) return;
   const r = rec(current.id);
   if (finished) { delete r.pos; saveState(); return; }
   const t = player.getCurrentTime() || 0, d = player.getDuration() || 0;
@@ -132,9 +147,11 @@ function playNext(reason) {
   const r = rec(item.id);
   const byChannel = cfg.settings.skipByChannel || {};
   const skip = Number(item.channel in byChannel ? byChannel[item.channel] : cfg.settings.skipSeconds) || 0;
-  const startAt = (!item.live && r.pos > skip) ? r.pos : skip;
-  r.lastPlayed = Date.now(); saveState();
-  segmentEndsAt = Date.now() + cfg.settings.maxMinutes * 60000;
+  const startAt = (!testSeconds && !item.live && r.pos > skip) ? r.pos : skip;
+  if (testSeconds) seen.add(item.id);
+  else { r.lastPlayed = Date.now(); saveState(); }
+  timing = !testSeconds;                          // a test run starts its clock when the picture starts
+  segmentEndsAt = Date.now() + (testSeconds ? testSeconds * 1000 + 20000 : cfg.settings.maxMinutes * 60000);
   if (item.live) player.loadVideoById({ videoId: item.id });
   else player.loadVideoById({ videoId: item.id, startSeconds: startAt });
   renderHud();
@@ -146,7 +163,9 @@ function renderHud() {
   document.getElementById("title").textContent = current.title;
   const t = new Date(segmentEndsAt);
   const at = t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  document.getElementById("meta").textContent = current.channel + " · switches around " + at;
+  document.getElementById("meta").textContent = testSeconds
+    ? current.channel + " · test run, " + testSeconds + " seconds each, " + seen.size + " of " + cfg.feeds.filter(i => !i.disabled).length
+    : current.channel + " · switches around " + at;
   document.getElementById("btnSound").textContent = muted ? "Sound on" : "Sound off";
   const fav = isFav(current);
   const b = document.getElementById("btnFav");
@@ -200,7 +219,7 @@ document.getElementById("btnFull").addEventListener("click", e => { e.stopPropag
 setInterval(() => {
   if (!started) return;
   if (Date.now() >= segmentEndsAt) playNext("time");
-}, 5000);
+}, 1000);
 setInterval(() => { if (started && player && player.getPlayerState && player.getPlayerState() === 1) rememberPosition(false); }, 15000);
 setInterval(() => { loadConfig().catch(() => {}); }, 5 * 60000);
 
@@ -219,6 +238,7 @@ function onPlayerReady() {
 }
 function onPlayerState(e) {
   if (e.data === 0) playNext("ended");           // video finished
+  else if (e.data === 1 && testSeconds && !timing) { timing = true; segmentEndsAt = Date.now() + testSeconds * 1000; }
 }
 function onPlayerError() {
   if (current) failed.add(current.id);           // unavailable, or embedding switched off
