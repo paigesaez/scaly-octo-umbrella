@@ -23,6 +23,7 @@
     border: 1px solid rgba(255,255,255,.28); border-radius: 999px; padding: 9px 16px; cursor: pointer; }
   button:hover { background: rgba(255,255,255,.26); }
   button[aria-pressed="true"] { background: rgba(255,120,150,.38); border-color: rgba(255,170,190,.7); }
+  button:disabled { opacity: .35; cursor: default; }
   button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   #note { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
     text-align: center; padding: 32px; font-size: 20px; line-height: 1.5; background: rgba(0,0,0,.6); }
@@ -40,7 +41,8 @@
   </div>
   <div id="buttons">
     <button id="btnFav" type="button" title="Favorite (L)" aria-pressed="false">♡ Favorite</button>
-    <button id="btnSkip" type="button" title="Next (N)">Next</button>
+    <button id="btnBack" type="button" title="Back (B or left arrow)">Back</button>
+    <button id="btnSkip" type="button" title="Next (N or right arrow)">Next</button>
     <button id="btnSound" type="button" title="Sound (M)">Sound on</button>
     <button id="btnFull" type="button" title="Full screen (F)">Full screen</button>
   </div>
@@ -63,6 +65,8 @@
     favoriteWeight      how many times likelier a favorite is to be picked than another feed
   The heart button (or the L key) marks the current feed as a favorite. Favorites are
   remembered in this browser. A feed can also be marked "favorite": true in schedule.json.
+  Back (B or the left arrow) returns to the feed shown before, and Next (N or the right
+  arrow) moves on. Back only reaches feeds shown since the page was opened.
   Add ?play=<id> to the address to start on a particular feed.
   Add ?seconds=<n> to the address for a test run: each feed plays n seconds from its
   skip point, no feed repeats until all have been shown, and nothing is recorded,
@@ -72,6 +76,8 @@ const LS_KEY = "solaris-tv-state-v1";
 let cfg = null, player = null, current = null;
 let segmentEndsAt = 0, muted = true, started = false, timing = true;
 const failed = new Set();
+const trail = [];                                 // feeds shown since the page opened, for Back
+let trailAt = -1;
 let state = { items: {} };
 
 try { state = JSON.parse(localStorage.getItem(LS_KEY)) || { items: {} }; } catch (e) { state = { items: {} }; }
@@ -135,8 +141,16 @@ function playNext(reason) {
   if (!cfg || !player) return;
   if (reason !== "start") rememberPosition(reason === "ended");
   let item = null;
-  if (reason === "start" && startId) item = cfg.feeds.find(i => i.id === startId && !i.disabled) || null;
-  if (!item) item = pick(current && current.id);
+  if (reason === "back") {                        // step back through what this sitting has shown
+    if (trailAt <= 0) return;
+    item = trail[--trailAt];
+  } else if (reason !== "error" && trailAt < trail.length - 1) {
+    item = trail[++trailAt];                      // after going back, Next retraces the same path
+  } else {
+    if (reason === "start" && startId) item = cfg.feeds.find(i => i.id === startId && !i.disabled) || null;
+    if (!item) item = pick(current && current.id);
+    if (item) { trail.length = trailAt + 1; trail.push(item); trailAt = trail.length - 1; }
+  }
   if (!item) {
     note("Nothing can play right now. Trying again in a minute.");
     setTimeout(() => { failed.clear(); playNext("retry"); }, 60000);
@@ -166,6 +180,7 @@ function renderHud() {
   document.getElementById("meta").textContent = testSeconds
     ? current.channel + " · test run, " + testSeconds + " seconds each, " + seen.size + " of " + cfg.feeds.filter(i => !i.disabled).length
     : current.channel + " · switches around " + at;
+  document.getElementById("btnBack").disabled = trailAt <= 0;
   document.getElementById("btnSound").textContent = muted ? "Sound on" : "Sound off";
   const fav = isFav(current);
   const b = document.getElementById("btnFav");
@@ -205,11 +220,13 @@ document.addEventListener("keydown", e => {
   showHud();
   const k = e.key.toLowerCase();
   if (k === "n" || k === "arrowright") playNext("skip");
+  else if (k === "b" || k === "arrowleft") playNext("back");
   else if (k === "m") toggleSound();
   else if (k === "l") toggleFav();
   else if (k === "f") toggleFull();
 });
 document.addEventListener("click", () => { if (player && player.playVideo) player.playVideo(); });
+document.getElementById("btnBack").addEventListener("click", e => { e.stopPropagation(); playNext("back"); });
 document.getElementById("btnSkip").addEventListener("click", e => { e.stopPropagation(); playNext("skip"); });
 document.getElementById("btnSound").addEventListener("click", e => { e.stopPropagation(); toggleSound(); });
 document.getElementById("btnFav").addEventListener("click", e => { e.stopPropagation(); toggleFav(); });
