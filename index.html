@@ -18,7 +18,10 @@
   #block { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; opacity: .75; }
   #title { font-size: 26px; font-weight: 600; margin: 4px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #meta { font-size: 14px; opacity: .8; }
-  #buttons { display: flex; gap: 10px; flex-shrink: 0; }
+  /* Buttons stand in a column at the middle of the right edge, clear of the bottom of the picture. */
+  #buttons { position: fixed; right: 28px; top: 50%; transform: translateY(-50%);
+    display: flex; flex-direction: column; align-items: stretch; gap: 12px;
+    padding: 14px; border-radius: 22px; background: rgba(0,0,0,.45); }
   button { font: inherit; font-size: 14px; color: #f4f1ea; background: rgba(255,255,255,.14);
     border: 1px solid rgba(255,255,255,.28); border-radius: 999px; padding: 9px 16px; cursor: pointer; }
   button:hover { background: rgba(255,255,255,.26); }
