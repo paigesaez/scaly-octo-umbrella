@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solaris tv</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: #f4f1ea;
+    font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #stage { position: fixed; inset: 0; background: #000; }
+  #stage iframe { width: 100%; height: 100%; border: 0; pointer-events: none; display: block; }
+  #hud { position: fixed; left: 0; right: 0; bottom: 0; padding: 48px 28px 22px;
+    background: linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,.78));
+    display: flex; align-items: flex-end; gap: 24px; opacity: 0; transition: opacity .45s ease; }
+  body.show #hud { opacity: 1; }
+  body:not(.show) { cursor: none; }
+  #info { flex: 1; min-width: 0; }
+  #block { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; opacity: .75; }
+  #title { font-size: 26px; font-weight: 600; margin: 4px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #meta { font-size: 14px; opacity: .8; }
+  #buttons { display: flex; gap: 10px; flex-shrink: 0; }
+  button { font: inherit; font-size: 14px; color: #f4f1ea; background: rgba(255,255,255,.14);
+    border: 1px solid rgba(255,255,255,.28); border-radius: 999px; padding: 9px 16px; cursor: pointer; }
+  button:hover { background: rgba(255,255,255,.26); }
+  button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  #note { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    text-align: center; padding: 32px; font-size: 20px; line-height: 1.5; background: rgba(0,0,0,.6); }
+  #note.on { display: flex; }
+</style>
+</head>
+<body>
+<div id="stage"><div id="player"></div></div>
+
+<div id="hud">
+  <div id="info">
+    <div id="block"></div>
+    <div id="title">Solaris tv</div>
+    <div id="meta"></div>
+  </div>
+  <div id="buttons">
+    <button id="btnSkip" type="button" title="Next (N)">Next</button>
+    <button id="btnSound" type="button" title="Sound (M)">Sound on</button>
+    <button id="btnFull" type="button" title="Full screen (F)">Full screen</button>
+  </div>
+</div>
+
+<div id="note"></div>
+
+<script>
+/*
+  Solaris tv player.
+  Reads schedule.json and takes a random walk through every approved feed in it,
+  recorded videos and live cams alike. Settings live in schedule.json:
+    skipSeconds       seconds to skip at the start of a recorded video (the default)
+    skipByChannel     the same, set per channel, to get past each channel's opening branding
+    maxMinutes        longest stretch of one video before switching
+    repeatDays        a finished or short video waits this long before returning
+    resumeAfterHours  a long unfinished video, or a live cam, may return after this
+    startMuted        start with sound off
+*/
+const LS_KEY = "solaris-tv-state-v1";
+let cfg = null, player = null, current = null;
+let segmentEndsAt = 0, muted = true, started = false;
+const failed = new Set();
+let state = { items: {} };
+
+try { state = JSON.parse(localStorage.getItem(LS_KEY)) || { items: {} }; } catch (e) { state = { items: {} }; }
+if (!state.items) state.items = {};
+function saveState() { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {} }
+
+function rec(id) { return state.items[id] || (state.items[id] = {}); }
+
+function pick(excludeId) {
+  const now = Date.now();
+  const s = cfg.settings;
+  let items = cfg.feeds.filter(i => !i.disabled && !failed.has(i.id) && i.id !== excludeId);
+  if (!items.length) items = cfg.feeds.filter(i => !i.disabled && !failed.has(i.id));
+  if (!items.length) return null;
+  const last = i => (state.items[i.id] && state.items[i.id].lastPlayed) || 0;
+  const waitMs = i => {
+    const r = state.items[i.id] || {};
+    const quick = i.live || r.pos > 0;               // live cams and unfinished long videos
+    return (quick ? s.resumeAfterHours * 3600000 : s.repeatDays * 86400000);
+  };
+  const fresh = items.filter(i => now - last(i) >= waitMs(i));
+  if (fresh.length) return fresh[Math.floor(Math.random() * fresh.length)];   // the random walk
+  const oldest = Math.min(...items.map(last));       // nothing fresh: take the least recently played
+  const ties = items.filter(i => last(i) === oldest);
+  return ties[Math.floor(Math.random() * ties.length)];
+}
+
+function rememberPosition(finished) {
+  if (!current || current.live || !player || !player.getCurrentTime) return;
+  const r = rec(current.id);
+  if (finished) { delete r.pos; saveState(); return; }
+  const t = player.getCurrentTime() || 0, d = player.getDuration() || 0;
+  if (d && d - t < 120) delete r.pos; else if (t > 0) r.pos = Math.floor(t);
+  saveState();
+}
+
+function playNext(reason) {
+  if (!cfg || !player) return;
+  if (reason !== "start") rememberPosition(reason === "ended");
+  const item = pick(current && current.id);
+  if (!item) {
+    note("Nothing can play right now. Trying again in a minute.");
+    setTimeout(() => { failed.clear(); playNext("retry"); }, 60000);
+    return;
+  }
+  note("");
+  current = item;
+  const r = rec(item.id);
+  const byChannel = cfg.settings.skipByChannel || {};
+  const skip = Number(item.channel in byChannel ? byChannel[item.channel] : cfg.settings.skipSeconds) || 0;
+  const startAt = (!item.live && r.pos > skip) ? r.pos : skip;
+  r.lastPlayed = Date.now(); saveState();
+  segmentEndsAt = Date.now() + cfg.settings.maxMinutes * 60000;
+  if (item.live) player.loadVideoById({ videoId: item.id });
+  else player.loadVideoById({ videoId: item.id, startSeconds: startAt });
+  renderHud();
+}
+
+function renderHud() {
+  if (!current) return;
+  document.getElementById("block").textContent = current.live ? "Live cam" : "Now playing";
+  document.getElementById("title").textContent = current.title;
+  const t = new Date(segmentEndsAt);
+  const at = t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  document.getElementById("meta").textContent = current.channel + " · switches around " + at;
+  document.getElementById("btnSound").textContent = muted ? "Sound on" : "Sound off";
+  document.title = current.title + " · Solaris tv";
+}
+function note(text) {
+  const n = document.getElementById("note");
+  n.textContent = text; n.classList.toggle("on", !!text);
+}
+
+// Controls
+let hideTimer = null;
+function showHud() {
+  document.body.classList.add("show");
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(() => document.body.classList.remove("show"), 4000);
+}
+function toggleSound() {
+  if (!player) return;
+  muted = !muted;
+  if (muted) player.mute(); else { player.unMute(); player.setVolume(100); }
+  renderHud();
+}
+function toggleFull() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen().catch(() => {});
+}
+document.addEventListener("mousemove", showHud);
+document.addEventListener("keydown", e => {
+  showHud();
+  const k = e.key.toLowerCase();
+  if (k === "n" || k === "arrowright") playNext("skip");
+  else if (k === "m") toggleSound();
+  else if (k === "f") toggleFull();
+});
+document.addEventListener("click", () => { if (player && player.playVideo) player.playVideo(); });
+document.getElementById("btnSkip").addEventListener("click", e => { e.stopPropagation(); playNext("skip"); });
+document.getElementById("btnSound").addEventListener("click", e => { e.stopPropagation(); toggleSound(); });
+document.getElementById("btnFull").addEventListener("click", e => { e.stopPropagation(); toggleFull(); });
+
+// Housekeeping: switch on time, save the position, pick up schedule edits.
+setInterval(() => {
+  if (!started) return;
+  if (Date.now() >= segmentEndsAt) playNext("time");
+}, 5000);
+setInterval(() => { if (started && player && player.getPlayerState && player.getPlayerState() === 1) rememberPosition(false); }, 15000);
+setInterval(() => { loadConfig().catch(() => {}); }, 5 * 60000);
+
+async function loadConfig() {
+  const res = await fetch("schedule.json", { cache: "no-store" });
+  if (!res.ok) throw new Error("schedule.json " + res.status);
+  cfg = await res.json();
+}
+
+function onPlayerReady() {
+  muted = cfg.settings.startMuted !== false;
+  if (muted) player.mute(); else player.unMute();
+  started = true;
+  playNext("start");
+  showHud();
+}
+function onPlayerState(e) {
+  if (e.data === 0) playNext("ended");           // video finished
+}
+function onPlayerError() {
+  if (current) failed.add(current.id);           // unavailable, or embedding switched off
+  playNext("error");
+}
+window.onYouTubeIframeAPIReady = function () {
+  player = new YT.Player("player", {
+    width: "100%", height: "100%",
+    playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1, iv_load_policy: 3, disablekb: 1, fs: 0, mute: 1 },
+    events: { onReady: onPlayerReady, onStateChange: onPlayerState, onError: onPlayerError }
+  });
+};
+
+loadConfig().then(() => {
+  const s = document.createElement("script");
+  s.src = "https://www.youtube.com/iframe_api";
+  document.head.appendChild(s);
+}).catch(err => {
+  note("Could not load schedule.json (" + err.message + "). Open this page through a web server, not as a file.");
+});
+</script>
+</body>
+</html>
